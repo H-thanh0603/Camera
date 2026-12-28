@@ -1,4 +1,5 @@
-import { z } from "zod";
+// Namespace import: `{ z }` kéo toàn bộ gói ngôn ngữ của zod vào bundle client.
+import * as z from "zod";
 
 /**
  * Schema validation DUY NHẤT dùng chung client (react-hook-form) + server (API routes).

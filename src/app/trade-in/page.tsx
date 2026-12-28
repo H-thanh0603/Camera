@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+// Namespace import: `{ z }` kéo toàn bộ gói ngôn ngữ của zod vào bundle client.
+import * as z from "zod";
 import Link from "next/link";
 import { cn } from "@/lib/utils/format";
 
