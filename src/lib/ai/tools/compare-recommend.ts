@@ -62,7 +62,7 @@ export function compareProductsTool(source: CommerceDataSource): CommerceTool<ty
     run: async (args) => {
       const unique = [...new Set(args.productIds)];
       const rows = await Promise.all(
-        unique.map((ref) => (ref.includes("/") ? source.getProduct({ slug: ref }) : source.getProduct({ id: ref }))),
+        unique.map(async (ref) => (await source.getProduct({ id: ref })) ?? source.getProduct({ slug: ref })),
       );
       const products = rows.filter((p): p is Product => Boolean(p));
       if (products.length < 2) {
@@ -93,6 +93,7 @@ export function compareProductsTool(source: CommerceDataSource): CommerceTool<ty
       return {
         products: products.map((p) => ({
           id: p.id,
+          slug: p.slug,
           name: p.name,
           brand: p.brand,
           priceVND: p.price,

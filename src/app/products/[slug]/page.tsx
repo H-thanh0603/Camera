@@ -8,6 +8,7 @@ import { ProductCard } from "@/components/product/product-card";
 import { RecentlyViewedClient } from "@/components/product/recently-viewed";
 import { ReviewsSection } from "@/components/product/reviews-section";
 import { salePriceValidUntil } from "@/lib/utils/sale";
+import { SPEC_LABELS } from "@/lib/utils/catalog-params";
 
 // ISR: admin sửa giá/stock hiển thị trong ~30s
 export const revalidate = 30;
@@ -44,25 +45,6 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     },
   };
 }
-
-const SPEC_LABELS: Record<string, string> = {
-  sensor: "Cảm biến",
-  resolution: "Độ phân giải",
-  iso: "Dải ISO",
-  shutter: "Cửa trập",
-  autofocus: "Lấy nét tự động",
-  burst: "Chụp liên tiếp",
-  video: "Quay video",
-  ibis: "Chống rung IBIS",
-  screen: "Màn hình",
-  battery: "Pin",
-  weight: "Trọng lượng",
-  dimensions: "Kích thước",
-  mount: "Ngàm mount",
-  focalLength: "Tiêu cự",
-  aperture: "Khẩu độ",
-  filterThread: "Đường kính filter",
-};
 
 export default async function ProductDetailPage({ params }: PageProps) {
   const { slug } = await params;

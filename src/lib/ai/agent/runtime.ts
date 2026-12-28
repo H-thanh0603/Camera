@@ -42,6 +42,8 @@ export type AgentStreamEvent =
   | { type: "tool_result"; call: AIToolCall }
   | { type: "tool_error"; call: AIToolCall; message: string }
   | { type: "cards"; cards: unknown[] }
+  | { type: "comparison"; comparison: unknown }
+  | { type: "catalog"; catalog: unknown }
   | { type: "action"; actionKey: string; summary: string }
   | { type: "usage"; usage: AIUsage }
   | { type: "max_iterations" }
@@ -242,6 +244,8 @@ export class AgentRuntime {
             const cards = (outcome.value as { cards?: unknown[] }).cards ?? [];
             if (cards.length > 0) yield { type: "cards", cards };
           }
+          if (outcome.ok && call.name === "compare_products") yield { type: "comparison", comparison: outcome.value };
+          if (outcome.ok && call.name === "show_catalog") yield { type: "catalog", catalog: (outcome.value as { catalog: unknown }).catalog };
           // Write tool chưa duyệt → phát yêu cầu duyệt cho client.
           if (outcome.ok && typeof (outcome.value as { action_required?: unknown }).action_required === "string") {
             const v = outcome.value as { action_required: string; summary: string };

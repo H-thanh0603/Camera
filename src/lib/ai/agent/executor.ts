@@ -22,6 +22,15 @@ export interface ToolContext {
   persistAction?: (action: { actionKey: string; tool: string; summary: string; data: Record<string, unknown> }) => Promise<void>;
 }
 
+export interface PreparedAction {
+  /** Key duy nhất xác định hành động — user duyệt key này qua endpoint. */
+  actionKey: string;
+  /** Mô tả hiển thị cho user trước khi duyệt. */
+  summary: string;
+  /** Payload lưu server-side, chỉ dùng khi đã duyệt. */
+  data: Record<string, unknown>;
+}
+
 export interface CommerceTool<S extends z.ZodType = z.ZodType, R = unknown> {
   name: string;
   description: string;
@@ -35,14 +44,7 @@ export interface CommerceTool<S extends z.ZodType = z.ZodType, R = unknown> {
    * Với tool ghi: tạo payload hành động chờ duyệt. Không có hàm này thì
    * tool ghi chạy trực tiếp (không dùng — mọi tool ghi PHẢI prepare).
    */
-  prepareAction?: (input: z.output<S>, ctx: ToolContext) => {
-    /** Key duy nhất xác định hành động — user duyệt key này qua endpoint. */
-    actionKey: string;
-    /** Mô tả hiển thị cho user trước khi duyệt. */
-    summary: string;
-    /** Payload lưu server-side, chỉ dùng khi đã duyệt. */
-    data: Record<string, unknown>;
-  };
+  prepareAction?: (input: z.output<S>, ctx: ToolContext) => PreparedAction | Promise<PreparedAction>;
   run(input: z.output<S>, ctx: ToolContext): Promise<R> | R;
 }
 
@@ -114,7 +116,7 @@ export class ToolExecutor {
     try {
       // Tool ghi phải có chuẩn bị hành động; caller duyệt rồi mới cho chạy.
       if (tool.prepareAction) {
-        const action = tool.prepareAction(parsed.data as never, ctx);
+        const action = await tool.prepareAction(parsed.data as never, ctx);
         if (!ctx.approvedActions?.has(action.actionKey)) {
           return {
             ok: true,

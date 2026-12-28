@@ -61,7 +61,7 @@ describe("tool permission system", () => {
     if (out.ok) {
       const v = out.value as { action_required: string; summary: string };
       expect(v.action_required).toMatch(/^cart:/);
-      expect(v.summary).toContain("1 món");
+      expect(v.summary).toContain(`1 × ${seed.name}`);
     }
     expect(persisted).toHaveLength(1);
     expect(persisted[0]!.tool).toBe("add_to_cart");

@@ -11,6 +11,8 @@ import { AppImage } from "@/components/ui/app-image";
 import { loadJSON, saveJSON } from "@/lib/repositories/storage-repository";
 import { useStore } from "@/state/store";
 import { track } from "@/lib/analytics";
+import { buildCatalogQuery, describeCatalogFilters } from "@/lib/utils/catalog-params";
+import { parseSearchIntent } from "@/lib/utils/search-intent";
 
 const RECENT_KEY = "search.recent";
 
@@ -32,7 +34,15 @@ export function SearchOverlay() {
     let cancelled = false;
     setLoading(true);
     // slim=1: overlay chỉ cần id/slug/thumbnail/name/brand/price — cắt ~50% JSON
-    fetch(`/api/products?q=${encodeURIComponent(q)}&pageSize=6&slim=1`)
+    const intent = parseSearchIntent(q);
+    const params = new URLSearchParams({ pageSize: "6", slim: "1" });
+    if (intent.search) params.set("q", intent.search);
+    if (intent.categories) params.set("category", intent.categories[0]!);
+    if (intent.minPrice !== undefined) params.set("minPrice", String(intent.minPrice));
+    if (intent.maxPrice !== undefined) params.set("maxPrice", String(intent.maxPrice));
+    if (intent.inStockOnly) params.set("inStockOnly", "1");
+    if (intent.sort) params.set("sort", intent.sort);
+    fetch(`/api/products?${params}`)
       .then((r) => r.json())
       .then((data: { items?: SlimProduct[]; total?: number }) => {
         if (cancelled) return;
@@ -70,10 +80,12 @@ export function SearchOverlay() {
     saveJSON(RECENT_KEY, updated);
     setSearchOpen(false);
     track("search", { query: trimmed, results: resultTotal });
-    router.push(`/products?search=${encodeURIComponent(trimmed)}`);
+    router.push(`/products${buildCatalogQuery({ page: 1 }, parseSearchIntent(trimmed))}`);
   };
 
   const showSuggestions = debouncedQuery.trim().length === 0;
+  const { search: keywords, ...understood } = parseSearchIntent(debouncedQuery);
+  const filterLabel = Object.keys(understood).length > 0 ? describeCatalogFilters({ ...understood, search: keywords }) : "";
 
   return (
     <div className="fixed inset-0 z-[70] flex items-start justify-center p-space-md pt-24" role="dialog" aria-modal="true" aria-label="Tìm kiếm">
@@ -104,6 +116,11 @@ export function SearchOverlay() {
         </form>
 
         <div className="max-h-[50vh] overflow-y-auto p-space-md">
+          {filterLabel && (
+            <p className="mb-space-sm font-body-sm text-body-sm text-on-surface-variant" role="status">
+              Đang lọc: <span className="text-primary">{filterLabel}</span>
+            </p>
+          )}
           {showSuggestions ? (
             <div className="flex flex-col gap-space-md">
               {recent.length > 0 && (

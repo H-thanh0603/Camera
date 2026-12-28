@@ -238,6 +238,14 @@ export async function apiResolveProducts(ids: string[]): Promise<import("@/lib/t
   return products;
 }
 
+/** Tải sản phẩm đầy đủ (thông số, biến thể) vào cache client. */
+export async function apiGetProduct(id: string): Promise<import("@/lib/types").Product> {
+  const { product } = await request<{ product: import("@/lib/types").Product }>(`/api/products/${encodeURIComponent(id)}`);
+  const { mergeCatalogProducts } = await import("@/lib/repositories/product-repository");
+  mergeCatalogProducts([product]);
+  return product;
+}
+
 /* ---------- GDPR tự phục vụ ---------- */
 
 export async function apiExportAccount(): Promise<Record<string, unknown>> {
