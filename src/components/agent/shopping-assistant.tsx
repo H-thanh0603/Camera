@@ -1,8 +1,11 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { cn, formatVND } from "@/lib/utils/format";
 import { useStore } from "@/state/store";
+import { ComparisonCard, isComparison, type Comparison } from "./comparison-card";
 
 interface ProductCard {
   id: string;
@@ -19,6 +22,18 @@ interface ProductCard {
   reviewCount: number;
 }
 
+/** Bộ lọc trang sản phẩm do trợ lý chọn. */
+interface CatalogLink {
+  href: string;
+  label: string;
+  count: number;
+}
+
+function isCatalogLink(value: unknown): value is CatalogLink {
+  const v = value as CatalogLink | null;
+  return !!v && typeof v.href === "string" && v.href.startsWith("/products?") && typeof v.label === "string" && typeof v.count === "number";
+}
+
 interface PendingAgentAction {
   actionKey: string;
   summary: string;
@@ -30,6 +45,8 @@ interface ChatMsg {
   content: string;
   /** Card sản phẩm agent đã hiển thị kèm câu trả lời này. */
   cards?: ProductCard[];
+  comparison?: Comparison;
+  catalog?: CatalogLink;
   /** Hành động nhạy cảm agent đề xuất — chờ user duyệt. */
   action?: PendingAgentAction;
   /** requestId của /api/agent/chat đã sinh câu trả lời này (nút 👍👎 dùng). */
@@ -46,11 +63,13 @@ const QUICK_PROMPTS = [
 ] as const;
 
 interface StreamEvent {
-  type: "text" | "tool_call" | "tool_error" | "error" | "done" | "cards" | "action";
+  type: "text" | "tool_call" | "tool_error" | "error" | "done" | "cards" | "comparison" | "catalog" | "action";
   text?: string;
   name?: string;
   message?: string;
   cards?: ProductCard[];
+  comparison?: unknown;
+  catalog?: unknown;
   actionKey?: string;
   summary?: string;
 }
@@ -73,7 +92,12 @@ function loadStoredMessages(): ChatMsg[] {
     if (!Array.isArray(parsed)) return [];
     return parsed
       .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
-      .map((m) => ({ ...m, cards: Array.isArray(m.cards) ? m.cards.filter(isProductCard).slice(0, 6) : undefined }))
+      .map((m) => ({
+        ...m,
+        cards: Array.isArray(m.cards) ? m.cards.filter(isProductCard).slice(0, 6) : undefined,
+        comparison: isComparison(m.comparison) ? m.comparison : undefined,
+        catalog: isCatalogLink(m.catalog) ? m.catalog : undefined,
+      }))
       .slice(-MAX_STORED_MESSAGES);
   } catch {
     return [];
@@ -101,7 +125,8 @@ function parseSse(buffer: string): { events: StreamEvent[]; rest: string } {
 function buildPageContext(cartCount: number, cartTotal: number): Record<string, unknown> {
   if (typeof window === "undefined") return {};
   const path = window.location.pathname;
-  const ctx: Record<string, unknown> = { page: path.slice(0, 200) };
+  // Kèm bộ lọc chỉ ở /products — query trang khác có thể chứa token.
+  const ctx: Record<string, unknown> = { page: (path === "/products" ? path + window.location.search : path).slice(0, 200) };
   // Trang sản phẩm: /products/[slug] — agent biết "máy này" là máy nào.
   const m = path.match(/^\/(?:products?|san-pham)\/([^/?#]+)/);
   if (m) ctx.productSlug = decodeURIComponent(m[1]!).slice(0, 200);
@@ -163,7 +188,8 @@ function AgentProductCard({ card, onAdd }: { card: ProductCard; onAdd: (card: Pr
 }
 
 export function ShoppingAssistant() {
-  const { cart, addToCart } = useStore();
+  const { cart, addToCart, setCompare } = useStore();
+  const router = useRouter();
 
   /** Bấm "Thêm giỏ" trên card: resolve product tươi từ DB rồi thêm qua store. */
   async function addCardToCart(card: ProductCard) {
@@ -264,7 +290,7 @@ export function ShoppingAssistant() {
           await apiResolveProducts([result.productId]);
           const { getProductById } = await import("@/lib/repositories/product-repository");
           const product = getProductById(result.productId);
-          if (product) addToCart(product, undefined, result.quantity ?? 1);
+          if (product) addToCart(product, product.variants?.find((v) => v.name === result.variantName)?.id, result.quantity ?? 1);
         }
         if (result?.watching) {
           updateAssistant((prev) => `${prev}\n✅ Đã đăng ký theo dõi giá. Bạn sẽ nhận email khi sản phẩm về ngưỡng đã chọn.`);
@@ -334,6 +360,14 @@ export function ShoppingAssistant() {
                 Boolean(c) && typeof c.id === "string" && typeof c.slug === "string" && typeof c.thumbnailUrl === "string",
             );
             if (cards.length > 0) setMessages((prev) => prev.map((m, i) => (i === prev.length - 1 && m.role === "assistant" ? { ...m, cards: [...(m.cards ?? []), ...cards] } : m)));
+          } else if (ev.type === "comparison" && isComparison(ev.comparison)) {
+            const comparison = ev.comparison;
+            setMessages((prev) => prev.map((m, i) => (i === prev.length - 1 && m.role === "assistant" ? { ...m, comparison } : m)));
+          } else if (ev.type === "catalog" && isCatalogLink(ev.catalog)) {
+            const catalog = ev.catalog;
+            setMessages((prev) => prev.map((m, i) => (i === prev.length - 1 && m.role === "assistant" ? { ...m, catalog } : m)));
+            // Đang ở danh mục thì lọc luôn; trang khác (vd checkout) để khách tự bấm.
+            if (window.location.pathname === "/products") router.push(catalog.href, { scroll: false });
           } else if (ev.type === "action" && ev.actionKey && ev.summary) {
             // Tool ghi chờ duyệt — gắn vào tin assistant để render nút duyệt.
             const action: PendingAgentAction = { actionKey: ev.actionKey, summary: ev.summary };
@@ -447,6 +481,24 @@ export function ShoppingAssistant() {
                       <AgentProductCard key={card.id} card={card} onAdd={(c) => void addCardToCart(c)} />
                     ))}
                   </div>
+                )}
+                {m.role === "assistant" && m.comparison && (
+                  <ComparisonCard
+                    comparison={m.comparison}
+                    onOpen={(ids) => {
+                      setCompare(ids);
+                      router.push(`/compare?ids=${ids.join(",")}`);
+                    }}
+                  />
+                )}
+                {m.role === "assistant" && m.catalog && (
+                  <Link
+                    href={m.catalog.href}
+                    className="flex items-center gap-space-2xs rounded-xl bg-surface-container p-space-xs font-label-md text-label-md text-primary ring-1 ring-outline/10 transition-colors hover:bg-surface-container-highest"
+                  >
+                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">filter_list</span>
+                    <span>Xem {m.catalog.count}{m.catalog.count >= 60 ? "+" : ""} sản phẩm: {m.catalog.label}</span>
+                  </Link>
                 )}
                 {m.role === "assistant" && m.action && (
                   <div className={cn("rounded-xl p-space-2xs ring-1", m.action.decision ? "ring-outline/20" : "ring-primary/40")}>

@@ -131,6 +131,8 @@ interface StoreContextValue {
   compare: string[];
   isCompared: (productId: string) => boolean;
   toggleCompare: (productId: string) => void;
+  /** Thay cả danh sách so sánh (trợ lý, battle đã lưu). */
+  setCompare: (productIds: string[]) => void;
   compareLimitReached: boolean;
   recent: string[];
   trackView: (productId: string) => void;
@@ -226,7 +228,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const cartSnapshot = useMemo(
     () => buildCartSnapshot(state.cart, getProductById),
-    [state.cart],
+    // catalogVersion: cache sản phẩm vừa làm mới từ DB → tính lại giá/tồn.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state.cart, state.catalogVersion],
   );
 
   const pushToast = useCallback((message: string, tone: Toast["tone"] = "success", action?: Toast["action"]) => {
@@ -284,6 +288,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         dispatch({ type: "compare/toggle", productId });
         pushToast("Đã cập nhật danh sách so sánh.", "info", { label: "Xem so sánh", href: "/compare" });
       },
+      setCompare: (productIds) => dispatch({ type: "hydrate", state: { compare: [...new Set(productIds)].slice(0, 4) } }),
       compareLimitReached: state.compare.length >= 4,
       recent: state.recent,
       trackView: (productId) => dispatch({ type: "recent/add", productId }),

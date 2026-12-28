@@ -165,7 +165,7 @@ describe("streamWithFallback", () => {
   });
 });
 describe("commerce tools trên seed source", () => {
-  it("có đủ 12 tool (read + write + external) qua buildExecutor", async () => {
+  it("có đủ 13 tool (read + write + external) qua buildExecutor", async () => {
     const { seedCommerceSource } = await import("@/lib/ai/tools/seed-source");
     const { buildExecutor } = await import("@/lib/ai");
     const ex = buildExecutor(seedCommerceSource);
@@ -180,6 +180,7 @@ describe("commerce tools trên seed source", () => {
         "compare_products",
         "recommend_products",
         "show_products",
+        "show_catalog",
         "add_to_cart",
         "watch_price",
         "check_shipping_fee",

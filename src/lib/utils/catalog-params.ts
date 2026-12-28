@@ -1,4 +1,5 @@
 import type { SortOption } from "@/lib/types";
+import { formatCompactVND } from "./format";
 
 /** Parser dùng chung giữa server page và client controls — thuần hàm, không import client. */
 
@@ -75,4 +76,62 @@ export function buildCatalogQuery(current: CatalogParsed, updates: Partial<Catal
   }
   const qs = sp.toString();
   return qs ? `?${qs}` : "?";
+}
+
+export const CATEGORY_LABELS: Record<string, string> = {
+  camera: "Máy ảnh",
+  lens: "Ống kính",
+  lighting: "Ánh sáng",
+  tripod: "Chân máy",
+  storage: "Thẻ nhớ",
+  battery: "Pin & Grip",
+  bag: "Balo & Túi",
+  accessory: "Phụ kiện",
+};
+
+export const SORT_OPTIONS: { value: SortOption | ""; label: string }[] = [
+  { value: "", label: "Nổi bật" },
+  { value: "newest", label: "Mới nhất" },
+  { value: "price_asc", label: "Giá thấp → cao" },
+  { value: "price_desc", label: "Giá cao → thấp" },
+  { value: "best_selling", label: "Bán chạy nhất" },
+  { value: "rating_desc", label: "Đánh giá cao nhất" },
+];
+
+export const SPEC_LABELS: Record<string, string> = {
+  sensor: "Cảm biến",
+  resolution: "Độ phân giải",
+  iso: "Dải ISO",
+  shutter: "Cửa trập",
+  autofocus: "Lấy nét tự động",
+  burst: "Chụp liên tiếp",
+  video: "Quay video",
+  ibis: "Chống rung IBIS",
+  screen: "Màn hình",
+  battery: "Pin",
+  weight: "Trọng lượng",
+  dimensions: "Kích thước",
+  mount: "Ngàm mount",
+  focalLength: "Tiêu cự",
+  aperture: "Khẩu độ",
+  filterThread: "Đường kính filter",
+};
+
+/** Mô tả bộ lọc cho người đọc: "Máy ảnh · Leica · dưới 200 triệu ₫". */
+export function describeCatalogFilters(f: Partial<CatalogParsed>): string {
+  const { minPrice: min, maxPrice: max } = f;
+  return [
+    ...(f.categories ?? []).map((c) => CATEGORY_LABELS[c] ?? c),
+    ...(f.brands ?? []),
+    f.search && `“${f.search}”`,
+    min !== undefined && max !== undefined
+      ? `${formatCompactVND(min)} – ${formatCompactVND(max)}`
+      : max !== undefined
+        ? `dưới ${formatCompactVND(max)}`
+        : min !== undefined && `từ ${formatCompactVND(min)}`,
+    f.inStockOnly && "còn hàng",
+    f.sort && SORT_OPTIONS.find((o) => o.value === f.sort)?.label,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }

@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getProductsByIds } from "@/lib/repositories/product-repository";
+import { apiGetProduct } from "@/lib/api-client";
 import { useStore } from "@/state/store";
 import { formatVND, cn } from "@/lib/utils/format";
 import { EmptyState } from "@/components/ui/states";
@@ -63,7 +64,7 @@ function verdictFor(metric: Metric, products: Product[], target: Product): "bett
 export default function ComparePage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { compare, toggleCompare, hydrated, user, pushToast } = useStore();
+  const { compare, toggleCompare, setCompare, hydrated, user, pushToast } = useStore();
   // Import lần đầu từ URL (khi user mở link ?ids=...) — sau đó store là source of truth
   const importedRef = useRef(false);
   const [saved, setSaved] = useState<{ id: string; name: string; productIds: string[] }[]>([]);
@@ -102,6 +103,15 @@ export default function ComparePage() {
       router.replace(desired ? `/compare?ids=${desired}` : "/compare", { scroll: false });
     }
   }, [hydrated, compare, searchParams, router]);
+
+  // Sản phẩm ngoài seed chưa có thông số trong cache — tải bản đầy đủ.
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (!hydrated) return;
+    const incomplete = compare.filter((id) => Object.keys(getProductsByIds([id])[0]?.specifications ?? {}).length === 0);
+    if (incomplete.length === 0) return;
+    void Promise.allSettled(incomplete.map(apiGetProduct)).then(rerender);
+  }, [hydrated, compare]);
 
   if (!hydrated) {
     return <div className="container-page py-space-3xl"><EmptyState icon="hourglass_empty" title="Đang tải..." /></div>;
@@ -183,6 +193,8 @@ export default function ComparePage() {
                   <li key={b.id} className="flex items-center gap-space-sm">
                     <Link
                       href={`/compare?ids=${(Array.isArray(b.productIds) ? b.productIds : []).join(",")}`}
+                      // Store là nguồn chuẩn: chỉ đổi URL thì bị ghi đè lại ngay.
+                      onClick={() => setCompare(Array.isArray(b.productIds) ? b.productIds : [])}
                       className="flex-1 truncate font-body-sm text-body-sm text-on-surface hover:text-primary"
                     >
                       {b.name || (Array.isArray(b.productIds) ? b.productIds.join(" vs ") : "Battle")}

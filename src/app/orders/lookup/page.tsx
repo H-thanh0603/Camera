@@ -1,13 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import type { Metadata } from "next";
 import type { Order } from "@/lib/types";
 import { apiLookupOrder, ApiError } from "@/lib/api-client";
 import { formatVND, formatDate } from "@/lib/utils/format";
 import { EmptyState, Spinner } from "@/components/ui/states";
-
-export const metadata: Metadata = { title: "Tra cứu đơn hàng — Lumina Optics" };
 
 /**
  * Trang tra cứu đơn cho khách vãng lai (không cần login).

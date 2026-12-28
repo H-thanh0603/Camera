@@ -70,7 +70,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Yêu cầu đã hết hạn. Hãy nhờ trợ lý đề xuất lại." }, { status: 404 });
   }
 
-  const executor = buildExecutor(getDbCommerceSource(), { rawSid: sid });
+  const executor = buildExecutor(getDbCommerceSource());
   const approved = new Set([actionKey]);
   const outcome = await executor.dispatch(pending.tool, pending.data, {
     requestId: `approve-${actionKey}`,

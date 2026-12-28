@@ -1,31 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Facets, SortOption } from "@/lib/types";
-import { buildCatalogQuery, type CatalogParsed } from "@/lib/utils/catalog-params";
+import { buildCatalogQuery, CATEGORY_LABELS, SORT_OPTIONS, type CatalogParsed } from "@/lib/utils/catalog-params";
 import { formatCompactVND } from "@/lib/utils/format";
 import { cn } from "@/lib/utils/format";
-
-const CATEGORY_LABELS: Record<string, string> = {
-  camera: "Máy ảnh",
-  lens: "Ống kính",
-  lighting: "Ánh sáng",
-  tripod: "Chân máy",
-  storage: "Thẻ nhớ",
-  battery: "Pin & Grip",
-  bag: "Balo & Túi",
-  accessory: "Phụ kiện",
-};
-
-const SORT_OPTIONS: { value: SortOption | ""; label: string }[] = [
-  { value: "", label: "Nổi bật" },
-  { value: "newest", label: "Mới nhất" },
-  { value: "price_asc", label: "Giá thấp → cao" },
-  { value: "price_desc", label: "Giá cao → thấp" },
-  { value: "best_selling", label: "Bán chạy nhất" },
-  { value: "rating_desc", label: "Đánh giá cao nhất" },
-];
 
 interface Props {
   facets: Facets;
@@ -38,6 +18,11 @@ export function CatalogControls({ facets, total, current }: Props) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [minPrice, setMinPrice] = useState(current.minPrice?.toString() ?? "");
   const [maxPrice, setMaxPrice] = useState(current.maxPrice?.toString() ?? "");
+  // Bộ lọc còn đổi từ bên ngoài (trợ lý, ô tìm kiếm) — đồng bộ lại ô giá.
+  useEffect(() => {
+    setMinPrice(current.minPrice?.toString() ?? "");
+    setMaxPrice(current.maxPrice?.toString() ?? "");
+  }, [current.minPrice, current.maxPrice]);
 
   const navigate = (updates: Partial<CatalogParsed>) => {
     router.push(`/products${buildCatalogQuery({ ...current, page: 1 } as CatalogParsed, updates)}`, { scroll: false });

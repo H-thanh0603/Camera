@@ -18,6 +18,8 @@ import type { CommerceTool, ToolContext } from "../agent/executor";
 import { ToolRunError } from "../agent/executor";
 import type { ToolPermission } from "../agent/permissions";
 import type { CommerceDataSource } from "./data-source";
+import { formatVND } from "@/lib/utils/format";
+import type { Product } from "@/lib/types";
 
 const addSchema = z.object({
   productId: z.string().min(1).max(80).describe("id sản phẩm đã tra cứu"),
@@ -36,6 +38,11 @@ function base64Key(prefix: string, id: string, extra = ""): string {
   return `${prefix}:${Buffer.from(`${id}|${extra}`).toString("base64url").slice(0, 40)}`;
 }
 
+async function findProduct(source: CommerceDataSource, ref: string): Promise<Product> {
+  const p = (await source.getProduct({ id: ref })) ?? (await source.getProduct({ slug: ref }));
+  if (!p) throw new ToolRunError("not_found", "Sản phẩm không còn tồn tại trong kho.");
+  return p;
+}
 
 export function addToCartTool(source: CommerceDataSource): CommerceTool<typeof addSchema, unknown> {
   return {
@@ -44,24 +51,23 @@ export function addToCartTool(source: CommerceDataSource): CommerceTool<typeof a
       "Đề xuất thêm sản phẩm vào giỏ hàng của khách (kèm số lượng/biến thể). KHÔNG tự thêm — khách phải bấm duyệt. Chỉ gọi sau khi khách đồng ý mua.",
     permission: "cart" as ToolPermission,
     input: addSchema,
-    prepareAction: (args, ctx) => {
-      const key = base64Key("cart", args.productId, `${args.variantName ?? ""}|${args.quantity ?? 1}`);
-      void ctx.persistAction?.({
-        actionKey: key,
-        tool: "add_to_cart",
-        summary: `Thêm ${args.quantity ?? 1} × sản phẩm ${args.productId}${args.variantName ? ` (${args.variantName})` : ""} vào giỏ hàng`,
-        data: { productId: args.productId, variantName: args.variantName, quantity: args.quantity ?? 1 },
-      });
-      return {
-        actionKey: key,
-        summary: `Thêm ${args.quantity ?? 1} món vào giỏ hàng`,
-        data: { productId: args.productId, variantName: args.variantName, quantity: args.quantity ?? 1 },
+    prepareAction: async (args, ctx) => {
+      // Khách phải thấy đúng món và giá trước khi bấm duyệt.
+      const p = await findProduct(source, args.productId);
+      const variant = p.variants?.find((v) => v.name === args.variantName);
+      if (args.variantName && !variant) throw new ToolRunError("invalid", "Biến thể không tồn tại.");
+      const quantity = args.quantity ?? 1;
+      const action = {
+        actionKey: base64Key("cart", args.productId, `${args.variantName ?? ""}|${quantity}`),
+        summary: `Thêm ${quantity} × ${p.name}${variant ? ` (${variant.name})` : ""} — ${formatVND(variant?.price ?? p.price)} vào giỏ hàng`,
+        data: { productId: args.productId, variantName: args.variantName, quantity },
       };
+      await ctx.persistAction?.({ ...action, tool: "add_to_cart" });
+      return action;
     },
     run: async (args) => {
       // Chỉ chạy khi đã duyệt — xác nhận sản phẩm còn tồn tại và mua được.
-      const p = (await source.getProduct({ id: args.productId })) ?? (await source.getProduct({ slug: args.productId }));
-      if (!p) throw new ToolRunError("not_found", "Sản phẩm không còn tồn tại trong kho.");
+      const p = await findProduct(source, args.productId);
       if (p.availability === "out_of_stock" || p.stock <= 0) {
         throw new ToolRunError("unavailable", "Sản phẩm đã hết hàng nên không thêm được.");
       }
@@ -78,24 +84,19 @@ export function watchPriceTool(source: CommerceDataSource): CommerceTool<typeof 
       "Đăng ký theo dõi giá sản phẩm: khi giá bán giảm xuống ≤ ngưỡng khách chọn, hệ thống gửi email thông báo (chạy nền định kỳ). Khách duyệt một lần để tạo nhiệm vụ.",
     permission: "delegate" as ToolPermission,
     input: watchSchema,
-    prepareAction: (args, ctx) => {
-      const key = base64Key("watch", args.productId, String(args.targetPrice));
-      void ctx.persistAction?.({
-        actionKey: key,
-        tool: "watch_price",
-        summary: `Theo dõi giá sản phẩm ${args.productId}, báo email ${args.email} khi giảm xuống ≤ ${args.targetPrice.toLocaleString("vi-VN")}đ`,
-        data: { productId: args.productId, email: args.email, targetPrice: args.targetPrice },
-      });
-      return {
-        actionKey: key,
-        summary: `Theo dõi giá, báo khi ≤ ${args.targetPrice.toLocaleString("vi-VN")}đ`,
+    prepareAction: async (args, ctx) => {
+      const p = await findProduct(source, args.productId);
+      const action = {
+        actionKey: base64Key("watch", args.productId, String(args.targetPrice)),
+        summary: `Theo dõi giá ${p.name}, báo email ${args.email} khi giảm xuống ≤ ${formatVND(args.targetPrice)}`,
         data: { productId: args.productId, email: args.email, targetPrice: args.targetPrice },
       };
+      await ctx.persistAction?.({ ...action, tool: "watch_price" });
+      return action;
     },
     run: async (args, ctx) => {
       const { prisma } = await import("@/lib/server/prisma");
-      const p = (await source.getProduct({ id: args.productId })) ?? (await source.getProduct({ slug: args.productId }));
-      if (!p) throw new ToolRunError("not_found", "Sản phẩm không tồn tại — không theo dõi được.");
+      const p = await findProduct(source, args.productId);
       const sessionHash = ctx.rawSid ? (await import("@/lib/server/agent-session")).hashAgentSid(ctx.rawSid) : "anonymous";
       // L8: quota 5 watch/session + tối đa 20 email distinct/session — chặn
       // attacker lái agent đăng ký spam email nạn nhân hàng loạt (cron gửi).

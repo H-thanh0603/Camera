@@ -148,11 +148,7 @@ export async function POST(request: NextRequest) {
     context: parsed.data.context as AgentPageContext | undefined,
     system: SHOPPING_ASSISTANT_SYSTEM_PROMPT,
   });
-  const executor = buildExecutor(getDbCommerceSource(), {
-    rawSid: sid,
-    // Write tool soạn hành động → lưu DB chờ user duyệt qua /api/agent/action.
-    persistAction: (action) => createAgentAction(sid, action),
-  });
+  const executor = buildExecutor(getDbCommerceSource());
   const startedAt = Date.now();
   logger.info("agent.request", {
     route: "agent/chat",
@@ -181,6 +177,11 @@ export async function POST(request: NextRequest) {
             temperature: config.temperature,
             maxTokens: config.maxTokens,
             signal: controller.signal,
+            toolContext: {
+              rawSid: sid,
+              // Write tool soạn hành động → lưu DB chờ user duyệt qua /api/agent/action.
+              persistAction: (action) => createAgentAction(sid, action),
+            },
           },
           messages,
         )) {
@@ -194,6 +195,12 @@ export async function POST(request: NextRequest) {
               break;
             case "cards":
               push(sseLine({ type: "cards", cards: ev.cards }));
+              break;
+            case "comparison":
+              push(sseLine({ type: "comparison", comparison: ev.comparison }));
+              break;
+            case "catalog":
+              push(sseLine({ type: "catalog", catalog: ev.catalog }));
               break;
             case "action":
               push(sseLine({ type: "action", actionKey: ev.actionKey, summary: ev.summary }));

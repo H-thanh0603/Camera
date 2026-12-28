@@ -42,12 +42,11 @@ export function mergeCatalogProducts(products: (Product | SlimProduct)[]): void 
     return f ? ({ ...p, ...f }) : p;
   });
   for (const p of products) {
-    if (!byId.has(p.id)) {
-      // Id hoàn toàn mới (hiếm) — chỉ thêm khi là full Product
-      if ("images" in p && "description" in p) catalog = [...catalog, p];
-      continue;
-    }
-    const merged = { ...byId.get(p.id)!, ...p };
+    const known = byId.get(p.id);
+    // SP ngoài seed: giỏ/wishlist cần tra được theo id dù mới có bản slim;
+    // danh sách duyệt (kit, finder) thì chỉ nhận full Product.
+    const merged: Product = { ...(known ?? { description: "", shortDescription: "", images: [p.thumbnail], specifications: {} }), ...p };
+    if (!known && "images" in p && "description" in p) catalog = [...catalog, merged];
     byId.set(p.id, merged);
     bySlug.set(merged.slug, merged);
   }

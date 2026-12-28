@@ -9,6 +9,7 @@ import { Footer } from "@/components/layout/footer";
 import { CartDrawer } from "@/components/cart/cart-drawer";
 import { SearchOverlay } from "@/components/search/search-overlay";
 import { ShoppingAssistant } from "@/components/agent/shopping-assistant";
+import { WebMcpTools } from "@/components/agent/webmcp-tools";
 import { Toaster } from "@/components/ui/toaster";
 import { WebVitalsReporter } from "@/components/analytics/web-vitals";
 import { QueryProvider } from "@/components/providers/query-provider";
@@ -71,7 +72,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         inLanguage: "vi-VN",
         potentialAction: {
           "@type": "SearchAction",
-          target: `${siteUrl}/products?q={search_term_string}`,
+          target: `${siteUrl}/products?search={search_term_string}`,
           "query-input": "required name=search_term_string",
         },
       },
@@ -80,6 +81,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="vi" className={`dark ${syne.variable} ${hanken.variable} ${jetbrains.variable}`}>
       <head>
+        {process.env.NEXT_PUBLIC_WEBMCP_ORIGIN_TRIAL_TOKEN && (
+          <meta httpEquiv="origin-trial" content={process.env.NEXT_PUBLIC_WEBMCP_ORIGIN_TRIAL_TOKEN} />
+        )}
         {/* Pre-paint theme: đọc localStorage trước khi render — chống flash sai theme */}
         <script
           dangerouslySetInnerHTML={{
@@ -121,6 +125,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <CartDrawer />
           <SearchOverlay />
           <ShoppingAssistant />
+          <WebMcpTools />
           <Toaster />
           <WebVitalsReporter />
           </QueryProvider>
